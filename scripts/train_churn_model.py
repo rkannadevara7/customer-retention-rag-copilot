@@ -1266,3 +1266,130 @@ test_scores.to_csv(
 print(
     "\nSaved: outputs/test_scores.csv"
 )
+
+# =====================================================
+# PART B - TASK 7
+# EXPLAIN, PERSIST AND SCORE
+# =====================================================
+
+import joblib
+
+# =====================================================
+# COMBINE TRAIN + VALIDATION DATA
+# =====================================================
+
+X_train_final = pd.concat(
+    [X_train,X_val],
+    axis=0
+)
+
+y_train_final = pd.concat(
+    [y_train,y_val],
+    axis=0
+)
+
+# =====================================================
+# FINAL LOGISTIC REGRESSION MODEL
+# =====================================================
+
+final_model = Pipeline(
+    [
+        ("preprocessor",preprocessor),
+        (
+            "model",
+            LogisticRegression(
+                C=10,
+                max_iter=1000,
+                random_state=42
+            ),
+        ),
+    ]
+)
+
+final_model.fit(
+    X_train_final,
+    y_train_final
+)
+
+# =====================================================
+# SAVE FINAL MODEL
+# =====================================================
+
+joblib.dump(
+    {
+        "model": final_model,
+        "threshold":best_threshold,
+    },
+    "outputs/churn_model.joblib"
+)
+print(
+    "\nSaved: outputs/churn_model.joblib"
+)
+
+feature_names = (
+    final_model
+    .named_steps["preprocessor"]
+    .get_feature_names_out()
+)
+
+coefficients = (
+    final_model
+    .named_steps["model"]
+    .coef_[0]
+)
+
+coefficient_df = pd.DataFrame(
+    {
+        "feature": feature_names,
+        "coefficient": coefficients,
+    }
+)
+
+top_positive = (
+    coefficient_df
+    .sort_values(
+        "coefficient",
+        ascending=False
+    )
+    .head(10)
+)
+
+top_negative = (
+    coefficient_df
+    .sort_values(
+        "coefficient"
+    )
+    .head(10)
+)
+
+# =====================================================
+# MODEL INTERPRETATION
+# =====================================================
+
+print(
+    "\n=== TOP FEATURES INCREASING CHURN ==="
+)
+
+print(
+    top_positive
+)
+
+print(
+    "\n=== TOP FEATURES REDUCING CHURN ==="
+)
+
+print(
+    top_negative
+)
+
+print(
+    "\n=== PART B DELIVERABLES ==="
+)
+
+print(
+    "Model Artifact: outputs/churn_model.joblib"
+)
+
+print(
+    "Metrics File: outputs/test_scores.csv"
+)
