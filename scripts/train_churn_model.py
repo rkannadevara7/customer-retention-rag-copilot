@@ -1393,3 +1393,876 @@ print(
 print(
     "Metrics File: outputs/test_scores.csv"
 )
+
+# =====================================================
+# PART C - TASK 1
+# SUBSCRIBER SEGMENTATION
+# =====================================================
+
+from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score
+
+# =====================================================
+# CLUSTERING FEATURES
+# =====================================================
+# Assignment specified features only.
+# =====================================================
+
+cluster_features = [
+    "tenure_months",
+    "hours_watched_per_week",
+    "monthly_recharge_inr",
+]
+
+cluster_df = (
+    subscribers[
+        [
+            "tenure_months",
+            "hours_watched_per_week",
+            "monthly_recharge_inr",
+        ]
+    ]
+    .copy()
+)
+
+cluster_scaler = StandardScaler()
+cluster_scaled = (
+    cluster_scaler.fit_transform(
+        cluster_df
+    )
+)
+
+# =====================================================
+# SILHOUETTE ANALYSIS
+# =====================================================
+
+silhouette_results = []
+
+for k in range(2,9):
+    kmeans = KMeans(
+        n_clusters=k,
+        random_state=42,
+        n_init=10
+    )
+
+    labels = kmeans.fit_predict(
+        cluster_scaled
+    )
+
+    silhouette = silhouette_score(
+        cluster_scaled,
+        labels
+    )
+
+    silhouette_results.append(
+        {
+            "k":k,
+            "inertia": kmeans.inertia_,
+            "silhouette": silhouette,
+        }
+    )
+
+silhouette_df = pd.DataFrame(
+    silhouette_results
+)
+
+print(
+    "\n=== SILHOUETTE SCORES ==="
+)
+
+print(
+    silhouette_df.round(3)
+)
+
+# =====================================================
+# PART C - TASK 2
+# PROFILE, NAME AND ASSIGN SEGMENTS
+# =====================================================
+# Final choice:
+# K = 4
+#
+# Reason:
+# - Selected from {3,4,5}
+# - Good elbow improvement
+# - Strong business interpretability
+# =====================================================
+
+final_kmeans = KMeans(
+    n_clusters=4,
+    random_state=42,
+    n_init=10
+)
+
+segment_labels = final_kmeans.fit_predict(
+    cluster_scaled
+)
+
+# =====================================================
+# ASSIGN CLUSTER LABELS
+# =====================================================
+segment_df = subscribers.copy()
+segment_df["segment_id"] = (
+    segment_labels
+)
+
+# =====================================================
+# SEGMENT PROFILING
+# =====================================================
+
+segment_profile = (
+    segment_df
+    .groupby("segment_id")
+    .agg(
+        segment_size=(
+            "subscriber_id",
+            "count"
+        ),
+        mean_hours = (
+            "hours_watched_per_week",
+            "mean"
+        ),
+        mean_monthly_recharge = (
+            "monthly_recharge_inr",
+            "mean"
+        ),
+        churn_rate = (
+            "churned",
+            "mean"
+        ),
+    )
+    .reset_index()
+)
+
+segment_profile["churn_rate"] = (
+    segment_profile["churn_rate"] * 100
+)
+
+print(
+    "\n=== SEGMENT PROFILE ==="
+)
+
+print(
+    segment_profile.round(2)
+)
+
+# =====================================================
+# SEGMENT NAMING
+# =====================================================
+
+segment_name_map = {
+    0: "Value Viewers",
+    1: "Mainstream Loyalists",
+    2: "Premium",
+    3: "At-Risk",
+}
+
+segment_action_map = {
+    0: "Upsell add-on packs and HD upgrades.",
+    1: "Reward loyalty with retention offers.",
+    2: "Protect with premium bundled services.",
+    3: "Immediate retention outreach.",
+}
+
+segment_profile["segment_name"] = (
+    segment_profile["segment_id"]
+    .map(segment_name_map)
+)
+
+segment_profile["recommended_action"] = (
+    segment_profile["segment_id"]
+    .map(segment_action_map)
+)
+
+print(
+    "\n=== BUSINESS SEGMENTS ==="
+)
+
+print(
+    segment_profile[
+        [
+            "segment_id",
+            "segment_name",
+            "segment_size",
+            "mean_monthly_recharge",
+            "churn_rate",
+            "recommended_action",
+        ]
+    ]
+)
+
+segment_df["segment_name"] = (
+    segment_df["segment_id"]
+    .map(segment_name_map)
+)
+
+segment_output = segment_df[
+    [
+        "subscriber_id",
+        "segment_id",
+        "segment_name",
+    ]
+]
+
+segment_output.to_csv(
+    "outputs/segments.csv",
+    index=False
+)
+
+print(
+    "\nSaved: outputs/segments.csv"
+)
+
+# =====================================================
+# NEW SUBSCRIBER ASSIGNMENT
+# =====================================================
+# Required by assignment.
+#
+# New Subscriber:
+# tenure_months = 4
+# hours_watched_per_week = 15
+# monthly_recharge_inr = 520
+# =====================================================
+
+new_subscriber = pd.DataFrame(
+    {
+        "tenure_months": [4],
+        "hours_watched_per_week": [15],
+        "monthly_recharge_inr": [520],
+    }
+)
+
+new_scaled = cluster_scaler.transform(
+    new_subscriber
+)
+
+# =====================================================
+# MANUAL DISTANCE CALCULATION
+# =====================================================
+
+distances = np.linalg.norm(
+    final_kmeans.cluster_centers_
+    - new_scaled,
+    axis=1
+)
+
+distance_df = pd.DataFrame(
+    {
+        "segment_id": range(
+            len(distances)
+        ),
+        "distance": distances
+    }
+).sort_values("distance")
+
+predicted_segment = (
+    final_kmeans.predict(
+        new_scaled
+    )[0]
+)
+
+print(
+    "\n=== NEW SUBSCRIBER ASSIGNMENT ==="
+)
+
+print(
+    distance_df.round(3)
+)
+
+print(
+    "\nNearest Segment:",
+    distance_df.iloc[0]["segment_id"]
+)
+
+print(
+    "KMeans Predict Segment:",
+    predicted_segment
+)
+
+# =====================================================
+# PART C - TASK 3(a)
+# CORRELATION ANALYSIS
+# =====================================================
+
+correlation_features = [
+    "hours_watched_per_week",
+    "hd_hours_per_week",
+    "sports_hours_per_week",
+    "channels_watched",
+]
+
+correlation_matrix = (
+    subscribers[
+        correlation_features
+    ].corr()
+)
+
+print(
+    "\n=== CORRELATION MATRIX ==="
+)
+
+print(
+    correlation_matrix.round(3)
+)
+
+print(
+    "\n=== HIGH CORRELATION PAIRS (> 0.90) ==="
+)
+
+for i in range(
+    len(correlation_features)
+):
+    for j in range(
+        i + 1,
+        len(correlation_features)
+    ):
+        feature_1 = correlation_features[i]
+        feature_2 = correlation_features[j]
+
+        correlation_value = (
+            correlation_matrix.loc[
+                feature_1,
+                feature_2
+            ]
+        )
+
+        if abs(correlation_value) > 0.90:
+            print(
+                f"{feature_1}"
+                f" <-> "
+                f"{feature_2}"
+                f" = "
+                f"{correlation_value:.3f}"
+            )
+
+# =====================================================
+# PART C - TASK 3(b)
+# SPEND PREDICTION
+# =====================================================
+
+non_churned = (
+    subscribers[
+        subscribers["churned"] == 0
+    ]
+    .copy()
+)
+
+spend_features = [
+    "monthly_recharge_inr",
+    "tenure_months",
+    "hours_watched_per_week",
+    "hd_hours_per_week",
+    "sports_hours_per_week",
+    "channels_watched",
+    "support_calls_90d",
+]
+
+X_spend = non_churned[
+    spend_features
+]
+
+y_spend = non_churned[
+    "next_cycle_recharge_inr"
+]
+
+X_train_spend, X_test_spend, y_train_spend, y_test_spend = train_test_split(
+    X_spend,
+    y_spend,
+    test_size=0.2,
+    random_state=42
+)
+
+print(
+    "\n=== SPEND MODEL SPLIT ==="
+)
+
+print(
+    "Train Rows:",
+    len(X_train_spend)
+)
+
+print(
+    "Test Rows:",
+    len(X_test_spend)
+)
+
+from sklearn.linear_model import LinearRegression, Ridge, Lasso
+from sklearn.metrics import r2_score, mean_absolute_error,  mean_squared_error
+
+# =====================================================
+# LINEAR REGRESSION
+# =====================================================
+
+linear_pipeline = Pipeline(
+    [
+        ("scaler", StandardScaler()),
+        ("model", LinearRegression()),
+    ]
+)
+
+linear_pipeline.fit(
+    X_train_spend,
+    y_train_spend
+)
+
+linear_predictions = (
+    linear_pipeline.predict(
+        X_test_spend
+    )
+)
+
+# =====================================================
+# RIDGE REGRESSION
+# =====================================================
+
+ridge_pipeline = Pipeline(
+    [
+        ("scaler", StandardScaler()),
+        ("model", Ridge()),
+    ]
+)
+
+alpha_grid = {
+    "model__alpha": [
+        0.001,0.01,0.1,0.5,1,2,3,10,30,100,
+    ]
+}
+
+ridge_search = GridSearchCV(
+    estimator=ridge_pipeline,
+    param_grid=alpha_grid,
+    scoring="r2",
+    cv=5,
+    n_jobs=-1,
+)
+
+ridge_search.fit(
+    X_train_spend,
+    y_train_spend
+)
+
+ridge_predictions = (
+    ridge_search.predict(
+        X_test_spend
+    )
+)
+
+# =====================================================
+# LASSO REGRESSION
+# =====================================================
+
+lasso_pipeline = Pipeline(
+    [
+        ("scaler", StandardScaler()),
+        (
+            "model",
+            Lasso(
+                max_iter=10000
+            ),
+        ),
+    ]
+)
+
+lasso_search = GridSearchCV(
+    estimator=lasso_pipeline,
+    param_grid=alpha_grid,
+    scoring="r2",
+    cv=5,n_jobs=-1,
+)
+
+lasso_search.fit(
+    X_train_spend,
+    y_train_spend
+)
+
+lasso_predictions = (
+    lasso_search.predict(
+        X_test_spend
+    )
+)
+
+def regression_metrics(
+        y_true,
+        y_pred
+):
+    rmse = np.sqrt(
+        mean_squared_error(
+            y_true,
+            y_pred
+        )
+    )
+
+    return {
+        "R2": r2_score(
+            y_true,
+            y_pred
+        ),
+        "MAE": mean_absolute_error(
+            y_true,
+            y_pred
+        ),
+        "RMSE": rmse
+    }
+
+linear_results = regression_metrics(
+    y_test_spend,
+    linear_predictions
+)
+ridge_results = regression_metrics(
+    y_test_spend,
+    ridge_predictions
+)
+
+lasso_results = regression_metrics(
+    y_test_spend,
+    lasso_predictions
+)
+
+print(
+    "\n=== SPEND MODEL RESULTS ==="
+)
+
+print(
+    "\nLinear Regression"
+)
+
+print(
+    pd.Series(
+        linear_results
+    ).round(3)
+)
+
+print(
+    "\nRidge"
+)
+print(
+    "Best Alpha:",
+    ridge_search.best_params_[
+        "model__alpha"
+    ]
+)
+
+print(
+    "CV R2:",
+    round(
+        ridge_search.best_score_,
+        3
+    )
+)
+
+print(
+    pd.Series(
+        ridge_results
+    ).round(3)
+)
+
+print(
+    "\nLasso"
+)
+print(
+    "Best Alpha:",
+    lasso_search.best_params_[
+        "model__alpha"
+    ]
+)
+
+print(
+    "CV R2:",
+    round(
+        lasso_search.best_score_,
+        3
+    )
+)
+
+print(
+    pd.Series(
+        lasso_results
+    ).round(3)
+)
+
+# =====================================================
+# PART C - TASK 3(c)
+# LASSO FEATURE ELIMINATION
+# =====================================================
+
+lasso_coefficients = (
+    lasso_search
+    .best_estimator_
+    .named_steps["model"]
+    .coef_
+)
+
+lasso_coefficient_df = pd.DataFrame(
+    {
+        "feature": spend_features,
+        "coefficient": lasso_coefficients,
+    }
+)
+
+zero_coefficients = (
+    lasso_coefficient_df[
+        lasso_coefficient_df[
+            "coefficient"
+        ] == 0
+    ]
+)
+
+print(
+    "\n=== LASSO FEATURE ELIMINATION ==="
+)
+
+print(
+    zero_coefficients
+)
+
+# =====================================================
+# PART C - TASK 3(d)
+# COEFFICIENT STABILITY EXPERIMENT
+# =====================================================
+
+linear_hours_coefficients = []
+
+ridge_hours_coefficients = []
+
+for k in range(5):
+    sample_X = (
+        X_train_spend.sample(
+            frac=0.8,
+            random_state=k
+        )
+    )
+    sample_y = y_train_spend.loc[
+        sample_X.index
+    ]
+
+    linear_stability_pipeline = Pipeline(
+        [
+            ("scaler",StandardScaler()),
+            ("model",LinearRegression()),
+        ]
+    )
+
+    linear_stability_pipeline.fit(
+        sample_X,
+        sample_y
+    )
+
+    linear_coefficients = (
+        linear_stability_pipeline
+        .named_steps["model"]
+        .coef_
+    )
+
+    hours_index = spend_features.index(
+        "hours_watched_per_week"
+    )
+
+    linear_hours_coefficients.append(
+        linear_coefficients[
+            hours_index
+        ]
+    )
+
+    ridge_stability_pipeline = Pipeline(
+        [
+            ("scaler", StandardScaler()),
+            (
+                "model",
+                Ridge(alpha=30)
+            ),
+        ]
+    )
+
+    ridge_stability_pipeline.fit(
+        sample_X,
+        sample_y
+    )
+
+    ridge_coefficients = (
+        ridge_stability_pipeline
+        .named_steps["model"]
+        .coef_
+    )
+
+    ridge_hours_coefficients.append(
+        ridge_coefficients[
+            hours_index
+        ]
+    )
+
+linear_std = np.std(
+    linear_hours_coefficients,
+    ddof=0
+)
+
+ridge_std = np.std(
+    ridge_hours_coefficients,
+    ddof=0
+)
+
+print(
+    "\n=== STABILITY EXPERIMENT ==="
+)
+
+print(
+    "Linear Regression Std:",
+    round(linear_std, 3)
+)
+
+print(
+    "Ridge(alpha=30) Std:",
+    round(ridge_std, 3)
+)
+
+# =====================================================
+# PART C - TASK 4
+# REVENUE AT RISK
+# =====================================================
+
+modeling_base = model_df.copy()
+
+subscriber_ids = modeling_base[
+    "subscriber_id"
+]
+
+risk_features = (
+    numeric_features
+    + categorical_features
+)
+
+X_risk = modeling_base[
+    risk_features
+]
+
+y_risk = modeling_base[
+    "churned"
+]
+
+X_temp_risk, X_test_risk, y_temp_risk, y_test_risk, id_temp, id_test = train_test_split(
+    X_risk,
+    y_risk,
+    subscriber_ids,
+    test_size=0.2,
+    stratify=y_risk,
+    random_state=42
+)
+
+churn_probabilities = (
+    final_model.predict_proba(
+        X_test_risk
+    )[:, 1]
+)
+
+spend_prediction_df = subscribers[
+    [
+        "subscriber_id",
+        "monthly_recharge_inr",
+        "tenure_months",
+        "hours_watched_per_week",
+        "hd_hours_per_week",
+        "sports_hours_per_week",
+        "channels_watched",
+        "support_calls_90d",
+    ]
+]
+
+test_spend_df = pd.DataFrame(
+    {"subscriber_id": id_test.values}
+).merge(
+    spend_prediction_df,
+    on="subscriber_id",
+    how="left"
+)
+
+predicted_next_recharge = (
+    ridge_search.best_estimator_
+    .predict(
+        test_spend_df[
+            spend_features
+        ]
+    )
+)
+
+priority_df = pd.DataFrame(
+    {
+        "subscriber_id": id_test.values,
+        "churn_probability": churn_probabilities,
+        "predicted_next_recharge_inr": predicted_next_recharge,
+        "churned": y_test_risk.values,
+    }
+)
+
+priority_df = priority_df.merge(
+    segment_output,
+    on="subscriber_id",
+    how="left"
+)
+
+priority_df[
+    "revenue_at_risk_inr"
+] = (
+    priority_df[
+        "churn_probability"
+    ]
+    *
+    priority_df[
+        "predicted_next_recharge_inr"
+    ]
+)
+
+priority_df = (
+    priority_df
+    .sort_values(
+        "revenue_at_risk_inr",
+        ascending=False
+    )
+)
+top_15_priority = (
+    priority_df
+    .head(15)
+)
+
+top_15_priority[
+    [
+        "subscriber_id",
+        "churn_probability",
+        "predicted_next_recharge_inr",
+        "revenue_at_risk_inr",
+        "segment_name",
+        "churned",
+    ]
+].to_csv(
+    "outputs/retention_priority.csv",
+    index=False
+)
+
+print(
+    "\nSaved: outputs/retention_priority.csv"
+)
+
+risk_sum = (
+    top_15_priority[
+        "revenue_at_risk_inr"
+    ]
+    .sum()
+)
+
+actual_churners = (
+    top_15_priority[
+        "churned"
+    ]
+    .sum()
+)
+
+print(
+    "\n=== REVENUE AT RISK ==="
+)
+
+print(
+    "Top 15 Revenue At Risk:",
+    round(risk_sum, 2)
+)
+
+print(
+    "Churners In Top 15:",
+    int(actual_churners)
+)
