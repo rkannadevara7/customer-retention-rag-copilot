@@ -598,30 +598,30 @@ for _, row in eval_df.iterrows():
         ):
             fallback_count += 1
 
-rag_results.append(
-    {
-        "question":
-            row["question"],
+    rag_results.append(
+        {
+            "question":
+                row["question"],
 
-        "expected_file":
-            row["expected_file"],
+            "expected_file":
+                row["expected_file"],
 
-        "top1_source":
-            top1_source,
+            "top1_source":
+                top1_source,
 
-        "top1_similarity":
-            similarity,
+            "top1_similarity":
+                similarity,
 
-        "hit_at_3":
-            hit_at_3,
+            "hit_at_3":
+                hit_at_3,
 
-        "grounded_answer":
-            grounded_answer_text,
+            "grounded_answer":
+                grounded_answer_text,
 
-        "ungrounded_answer":
-            ungrounded_answer_text,
-    }
-)
+            "ungrounded_answer":
+                ungrounded_answer_text,
+        }
+    )
 
 rag_df = pd.DataFrame(
     rag_results
