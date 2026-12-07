@@ -1,0 +1,2 @@
+question,expected_file,top1_source,top1_similarity,hit_at_3,grounded_answer,ungrounded_answer
+Is international roaming available on the mobile app?,,,0.30370235443115234,False,I don't have enough information to answer that.,"As of my last update, this is usually processed within 3 working days and the fee is typically INR 500."
